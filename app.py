@@ -84,7 +84,7 @@ def home():
                 predicted_index = int(np.argmax(predictions[0]))
                 result = CLASS_NAMES[predicted_index]
 
-                # 若已登入，幫會員累計辨識次數
+                
                 if "user_id" in session:
                     with get_db() as conn:
                         conn.execute(
@@ -226,7 +226,7 @@ def truck():
 
 @app.route("/api/trucks")
 def api_trucks():
-    # 目前以暨南大學與埔里鎮常見清運定點作為展示資料（可日後替換為南投縣環保局/校內即時 API）
+
     points = [
         {
             "name": "暨南大學 - 學生宿舍區（示意）",
