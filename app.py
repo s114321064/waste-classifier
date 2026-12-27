@@ -189,6 +189,13 @@ def login():
             ).fetchone()
 
         if user and check_password_hash(user["password_hash"], password):
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with get_db() as conn:
+                conn.execute(
+                    "INSERT INTO login_logs (user_id, username, login_time) VALUES (?, ?, ?)",
+                    (user["id"], user["username"], now),
+                )
+                conn.commit()
             session.permanent = True
             session["user_id"] = user["id"]
             session["username"] = user["username"]
