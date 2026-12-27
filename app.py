@@ -65,6 +65,7 @@ def query_db(sql, params=(), fetch=None):
 
 
 def init_db():
+    print(f">>> DB MODE: {'PostgreSQL' if USE_POSTGRES else 'SQLite'}", flush=True)
     id_type = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
     query_db(f"""
         CREATE TABLE IF NOT EXISTS users (
