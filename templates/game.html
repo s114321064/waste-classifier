@@ -53,9 +53,9 @@
 {% block content %}
 <h1>限時垃圾分類挑戰</h1>
 <div class="hud">
-    <div> 時間：<span id="timer">30</span>s</div>
-    <div> 分數：<span id="score">0</span></div>
-    <div> 連擊：<span id="combo">0</span></div>
+    <div>時間：<span id="timer">30</span>s</div>
+    <div>分數：<span id="score">0</span></div>
+    <div>連擊：<span id="combo">0</span></div>
 </div>
 
 <div id="feedback">按下「開始遊戲」挑戰 30 秒分類！</div>
@@ -73,6 +73,11 @@
 <p id="saveStatus" style="margin-top:10px; color:#2b6cb0; font-weight:bold;"></p>
 
 <script>
+    const CATEGORY_LABELS = {
+        "PET": "寶特瓶",
+        "carton": "紙盒",
+        "glass": "玻璃"
+    };
     const CATEGORIES = ["PET", "carton", "glass"];
 
     // 對應你的 9 張圖片（若副檔名是 .jpg 請全部改成 .jpg）
@@ -108,7 +113,7 @@
         CATEGORIES.forEach(cat => {
             const btn = document.createElement("button");
             btn.className = "cat-btn";
-            btn.textContent = cat;
+            btn.textContent = CATEGORY_LABELS[cat];
             btn.disabled = true;
             btn.onclick = () => checkAnswer(cat);
             buttonsContainer.appendChild(btn);
@@ -161,7 +166,7 @@
             imageBox.classList.add("correct");
         } else {
             combo = 0;
-            feedbackEl.textContent = `答錯囉！答案是「${currentItem.category}」`;
+            feedbackEl.textContent = `答錯囉！答案是「${CATEGORY_LABELS[currentItem.category]}」`;
             feedbackEl.style.color = "#c53030";
             imageBox.classList.add("wrong");
         }
