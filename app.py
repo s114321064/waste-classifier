@@ -65,6 +65,7 @@ def init_db():
                 FOREIGN KEY (user_id) REFERENCES users (id)
             )
         """)
+        
         conn.commit()
 
 
