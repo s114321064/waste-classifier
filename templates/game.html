@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}限時垃圾分類挑戰{% endblock %}
+
+{% block head %}
+<style>
+    .hud {
+        display: flex;
+        justify-content: space-around;
+        font-size: 18px;
+        font-weight: bold;
+        margin-bottom: 18px;
+        background: #e6fffa;
+        padding: 12px;
+        border-radius: 10px;
+        color: #234e52;
+    }
+    .image-box {
+        width: 220px;
+        height: 220px;
+        margin: 0 auto 18px;
+        border: 3px dashed #cbd5e0;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fff;
+        transition: background-color 0.2s, border-color 0.2s;
+    }
+    .image-box img { max-width: 190px; max-height: 190px; object-fit: contain; }
+    .image-box.correct { background-color: #c6f6d5; border-color: #38a169; }
+    .image-box.wrong { background-color: #fed7d7; border-color: #e53e3e; }
+    .buttons-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-top: 15px;
+    }
+    .cat-btn {
+        padding: 16px 10px;
+        font-size: 18px;
+        font-weight: bold;
+        border: none;
+        border-radius: 10px;
+        background-color: #319795;
+        color: white;
+        cursor: pointer;
+    }
+    .cat-btn:disabled { background-color: #a0aec0; cursor: not-allowed; }
+    #feedback { height: 24px; font-weight: bold; margin-bottom: 10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>限時垃圾分類挑戰</h1>
+<div class="hud">
+    <div> 時間：<span id="timer">30</span>s</div>
+    <div> 分數：<span id="score">0</span></div>
+    <div> 連擊：<span id="combo">0</span></div>
+</div>
+
+<div id="feedback">按下「開始遊戲」挑戰 30 秒分類！</div>
+
+<div class="image-box" id="imageBox">
+    <img id="wasteImg" src="" alt="垃圾圖片" style="display:none;">
+    <span id="placeholderText">準備好了嗎？</span>
+</div>
+
+<div class="buttons-grid" id="buttonsContainer"></div>
+
+<div style="margin-top:15px;">
+    <button class="btn" id="startBtn" onclick="startGame()" style="background:#ed8936;">開始遊戲</button>
+</div>
+<p id="saveStatus" style="margin-top:10px; color:#2b6cb0; font-weight:bold;"></p>
+
+<script>
+    const CATEGORIES = ["PET", "carton", "glass"];
+
+    // 對應你的 9 張圖片（若副檔名是 .jpg 請全部改成 .jpg）
+    const WASTE_ITEMS = [
+        { img: "/static/game_images/PET_1.png", category: "PET" },
+        { img: "/static/game_images/PET_2.png", category: "PET" },
+        { img: "/static/game_images/PET_3.png", category: "PET" },
+        { img: "/static/game_images/carton_1.png", category: "carton" },
+        { img: "/static/game_images/carton_2.png", category: "carton" },
+        { img: "/static/game_images/carton_3.png", category: "carton" },
+        { img: "/static/game_images/glass_1.png", category: "glass" },
+        { img: "/static/game_images/glass_2.png", category: "glass" },
+        { img: "/static/game_images/glass_3.png", category: "glass" }
+    ];
+
+    const GAME_DURATION = 30;
+    let score = 0, combo = 0, timeLeft = GAME_DURATION;
+    let timerId = null, currentItem = null, isPlaying = false;
+
+    const timerEl = document.getElementById("timer");
+    const scoreEl = document.getElementById("score");
+    const comboEl = document.getElementById("combo");
+    const feedbackEl = document.getElementById("feedback");
+    const imageBox = document.getElementById("imageBox");
+    const wasteImg = document.getElementById("wasteImg");
+    const placeholderText = document.getElementById("placeholderText");
+    const buttonsContainer = document.getElementById("buttonsContainer");
+    const startBtn = document.getElementById("startBtn");
+    const saveStatus = document.getElementById("saveStatus");
+
+    function initButtons() {
+        buttonsContainer.innerHTML = "";
+        CATEGORIES.forEach(cat => {
+            const btn = document.createElement("button");
+            btn.className = "cat-btn";
+            btn.textContent = cat;
+            btn.disabled = true;
+            btn.onclick = () => checkAnswer(cat);
+            buttonsContainer.appendChild(btn);
+        });
+    }
+
+    function setButtonsDisabled(disabled) {
+        document.querySelectorAll(".cat-btn").forEach(btn => btn.disabled = disabled);
+    }
+
+    function startGame() {
+        score = 0; combo = 0; timeLeft = GAME_DURATION; isPlaying = true;
+        scoreEl.textContent = score;
+        comboEl.textContent = combo;
+        timerEl.textContent = timeLeft;
+        saveStatus.textContent = "";
+        feedbackEl.textContent = "快點選出正確的分類！";
+        feedbackEl.style.color = "#2d3748";
+
+        startBtn.style.display = "none";
+        placeholderText.style.display = "none";
+        wasteImg.style.display = "block";
+        setButtonsDisabled(false);
+        nextQuestion();
+
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+            timeLeft--;
+            timerEl.textContent = timeLeft;
+            if (timeLeft <= 0) endGame();
+        }, 1000);
+    }
+
+    function nextQuestion() {
+        const idx = Math.floor(Math.random() * WASTE_ITEMS.length);
+        currentItem = WASTE_ITEMS[idx];
+        wasteImg.src = currentItem.img;
+    }
+
+    function checkAnswer(selected) {
+        if (!isPlaying || !currentItem) return;
+        imageBox.classList.remove("correct", "wrong");
+
+        if (selected === currentItem.category) {
+            combo++;
+            const bonus = Math.min(combo, 5);
+            score += 10 + bonus;
+            feedbackEl.textContent = `答對了！+${10 + bonus} 分`;
+            feedbackEl.style.color = "#2f855a";
+            imageBox.classList.add("correct");
+        } else {
+            combo = 0;
+            feedbackEl.textContent = `答錯囉！答案是「${currentItem.category}」`;
+            feedbackEl.style.color = "#c53030";
+            imageBox.classList.add("wrong");
+        }
+
+        scoreEl.textContent = score;
+        comboEl.textContent = combo;
+
+        setTimeout(() => {
+            imageBox.classList.remove("correct", "wrong");
+            if (isPlaying) nextQuestion();
+        }, 250);
+    }
+
+    async function endGame() {
+        isPlaying = false;
+        clearInterval(timerId);
+        setButtonsDisabled(true);
+        wasteImg.style.display = "none";
+        placeholderText.style.display = "block";
+        placeholderText.textContent = `遊戲結束！總分：${score}`;
+        feedbackEl.textContent = "時間到！";
+        startBtn.textContent = "再玩一次";
+        startBtn.style.display = "inline-block";
+
+        if (score > 0) {
+            const res = await fetch("/api/score", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ score })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                saveStatus.textContent = `已將 ${data.username} 的 ${data.score} 分寫入排行榜！`;
+            }
+        }
+    }
+
+    initButtons();
+</script>
+{% endblock %}

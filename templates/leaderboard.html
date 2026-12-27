@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}排行榜{% endblock %}
+
+{% block content %}
+<h1>遊戲高分排行榜</h1>
+<table style="width:100%; border-collapse:collapse; margin-bottom:30px;">
+    <tr style="background:#e6fffa;">
+        <th style="padding:8px;">名次</th>
+        <th style="padding:8px;">玩家</th>
+        <th style="padding:8px;">分數</th>
+        <th style="padding:8px;">時間</th>
+    </tr>
+    {% for row in top_scores %}
+    <tr style="border-bottom:1px solid #e2e8f0;">
+        <td style="padding:8px;">#{{ loop.index }}</td>
+        <td style="padding:8px;">{{ row.username }}</td>
+        <td style="padding:8px; font-weight:bold;">{{ row.score }}</td>
+        <td style="padding:8px; color:#718096; font-size:14px;">{{ row.played_at }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" style="padding:15px;">目前還沒有紀錄，快去玩一場吧！</td></tr>
+    {% endfor %}
+</table>
+
+<h2>AI 辨識達人榜</h2>
+<table style="width:100%; border-collapse:collapse;">
+    <tr style="background:#e6fffa;">
+        <th style="padding:8px;">名次</th>
+        <th style="padding:8px;">會員</th>
+        <th style="padding:8px;">累計辨識次數</th>
+    </tr>
+    {% for row in top_classifiers %}
+    <tr style="border-bottom:1px solid #e2e8f0;">
+        <td style="padding:8px;">#{{ loop.index }}</td>
+        <td style="padding:8px;">{{ row.username }}</td>
+        <td style="padding:8px; font-weight:bold;">{{ row.classify_count }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="3" style="padding:15px;">登入會員後使用 AI 辨識即可上榜！</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}

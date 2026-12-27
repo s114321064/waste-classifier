@@ -1,31 +1,28 @@
+{% extends "base.html" %}
+{% block title %}AI 垃圾分類辨識{% endblock %}
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Waste Classification</title>
-</head>
-<body>
-    <h1>Waste Classification System</h1>
+{% block content %}
+<h1>AI 垃圾分類辨識</h1>
+{% if user_stats %}
+    <p style="color:#2c7a7b;">你目前已累計辨識 <strong>{{ user_stats.classify_count }}</strong> 次垃圾！</p>
+{% else %}
+    <p style="color:#718096;">登入會員即可累計你的個人辨識次數！</p>
+{% endif %}
 
-    <form method="POST" enctype="multipart/form-data">
-        <input type="file" name="image" accept="image/*" required>
-        <button type="submit">Upload and Classify</button>
-    </form>
+<form method="POST" enctype="multipart/form-data" style="margin: 20px 0;">
+    <input type="file" name="image" accept="image/*" required>
+    <button type="submit" class="btn">開始辨識</button>
+</form>
 
-    {% if image_data %}
-        <h2>Uploaded Image</h2>
-        <img
-            src="data:image/jpeg;base64,{{ image_data }}"
-            alt="Uploaded waste image"
-            style="max-width: 300px; height: auto;"
-        >
-    {% endif %}
+{% if result %}
+    <div style="margin-top:20px; font-size:22px; font-weight:bold; color:#2f855a;">
+        辨識結果：{{ result }}
+    </div>
+{% endif %}
 
-    {% if result %}
-        <h2>Prediction Result</h2>
-        <p>Category: {{ result }}</p>
-    {% endif %}
-</body>
-</html>
+{% if image_data %}
+    <div style="margin-top:15px;">
+        <img src="data:image/jpeg;base64,{{ image_data }}" alt="Uploaded Image" style="max-width:300px; border-radius:10px;">
+    </div>
+{% endif %}
+{% endblock %}

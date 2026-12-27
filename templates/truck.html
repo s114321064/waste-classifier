@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}暨南大學 & 埔里垃圾車動態{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+    #map { height: 380px; width: 100%; border-radius: 12px; margin: 15px 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>🚛 暨南大學 & 埔里垃圾車點位地圖</h1>
+<p style="color:#718096; font-size:14px;">
+    目前顯示暨南大學與埔里鎮主要清運點位示意（資料由 Flask 後端 <code>/api/trucks</code> 提供，日後可串接即時 API）。
+</p>
+<div id="map"></div>
+<p id="updatedAt" style="font-size:13px; color:#718096;"></p>
+
+<script>
+    // 地圖中心預設在暨南大學附近
+    const map = L.map("map").setView([23.9560, 120.9460], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap contributors"
+    }).addTo(map);
+
+    fetch("/api/trucks")
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById("updatedAt").textContent = "資料更新時間：" + data.updated_at;
+            data.points.forEach(p => {
+                L.marker([p.lat, p.lng])
+                    .addTo(map)
+                    .bindPopup(`<b>${p.name}</b><br>狀態：${p.status}<br>時間：${p.time}`);
+            });
+        });
+</script>
+{% endblock %}

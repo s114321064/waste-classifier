@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ "會員登入" if mode == "login" else "會員註冊" }}{% endblock %}
+
+{% block content %}
+<h1>{{ "會員登入" if mode == "login" else "會員註冊" }}</h1>
+{% if error %}
+    <p style="color:#c53030; font-weight:bold;">{{ error }}</p>
+{% endif %}
+
+<form method="POST" style="max-width:300px; margin:20px auto; text-align:left;">
+    <label>帳號：</label><br>
+    <input type="text" name="username" required style="width:100%; padding:8px; margin:6px 0 14px; box-sizing:border-box;"><br>
+    <label>密碼：</label><br>
+    <input type="password" name="password" required style="width:100%; padding:8px; margin:6px 0 18px; box-sizing:border-box;"><br>
+    <button type="submit" class="btn" style="width:100%;">{{ "登入" if mode == "login" else "註冊並登入" }}</button>
+</form>
+
+{% if mode == "login" %}
+    <p>還沒有帳號？<a href="/register">點此註冊</a></p>
+{% else %}
+    <p>已經有帳號了？<a href="/login">點此登入</a></p>
+{% endif %}
+{% endblock %}
