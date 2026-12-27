@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}登入紀錄{% endblock %}
+
+{% block content %}
+<h1>我的登入紀錄</h1>
+<table style="width:100%; border-collapse:collapse; max-width:400px; margin:20px auto;">
+    <tr style="background:#e6fffa;">
+        <th style="padding:8px;">#</th>
+        <th style="padding:8px;">登入時間</th>
+    </tr>
+    {% for log in logs %}
+    <tr style="border-bottom:1px solid #e2e8f0;">
+        <td style="padding:8px;">{{ loop.index }}</td>
+        <td style="padding:8px;">{{ log.login_time }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="2" style="padding:15px;">目前還沒有登入紀錄</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}
