@@ -2,15 +2,14 @@ import os
 import io
 import base64
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 import tensorflow as tf
 from PIL import Image
 import numpy as np
-import os
-import sqlite3
 
+# 判斷是否使用 PostgreSQL（Render 環境會自動有 DATABASE_URL）
 DATABASE_URL = os.environ.get("DATABASE_URL")
 USE_POSTGRES = bool(DATABASE_URL)
 
@@ -19,13 +18,8 @@ if USE_POSTGRES:
     from psycopg2.extras import RealDictCursor
 
 app = Flask(__name__)
-from datetime import timedelta  
-
-app.permanent_session_lifetime = timedelta(days=7)  # 登入狀態保留 7 天
-from datetime import timedelta  # 記得加在檔案最上面的 import 區
-
-app.permanent_session_lifetime = timedelta(days=7)  # 登入狀態保留 7 天
 app.secret_key = os.environ.get("SECRET_KEY", "ncnu-waste-secret-key-2026")
+app.permanent_session_lifetime = timedelta(days=7)  # 記住登入狀態 7 天
 
 DB_PATH = "waste_app.db"
 CLASS_NAMES = ["PET", "carton", "glass"]
@@ -37,10 +31,9 @@ input_details = interpreter.get_input_details()
 output_details = interpreter.get_output_details()
 
 
-# ===== 資料庫初始化 =====
+# ===== 資料庫連線與統一查詢工具 =====
 def get_db():
     if USE_POSTGRES:
-        # Render 提供的網址有時是 postgres://，psycopg2 需要 postgresql://
         url = DATABASE_URL.replace("postgres://", "postgresql://", 1)
         return psycopg2.connect(url, cursor_factory=RealDictCursor)
     conn = sqlite3.connect(DB_PATH)
@@ -49,7 +42,7 @@ def get_db():
 
 
 def query_db(sql, params=(), fetch=None):
-    """統一處理 SQLite(?) 與 PostgreSQL(%s) 的查詢輔助函式"""
+    """統一處理 SQLite(?) 與 PostgreSQL(%s) 的查詢"""
     if USE_POSTGRES:
         sql = sql.replace("?", "%s")
     with get_db() as conn:
@@ -94,10 +87,11 @@ def init_db():
         )
     """)
 
+
 init_db()
 
 
-# ===== 1. 首頁：AI 垃圾分類辨識 =====
+# ===== 1. 首頁：垃圾分類辨識 =====
 @app.route("/", methods=["GET", "POST"])
 def home():
     result = None
@@ -125,14 +119,12 @@ def home():
                 predicted_index = int(np.argmax(predictions[0]))
                 result = CLASS_NAMES[predicted_index]
 
-                
+                # 若已登入，幫會員累計辨識次數
                 if "user_id" in session:
-                    with get_db() as conn:
-                        conn.execute(
-                            "UPDATE users SET classify_count = classify_count + 1 WHERE id = ?",
-                            (session["user_id"],),
-                        )
-                        conn.commit()
+                    query_db(
+                        "UPDATE users SET classify_count = classify_count + 1 WHERE id = ?",
+                        (session["user_id"],),
+                    )
 
             except Exception as e:
                 result = f"Image processing failed: {e}"
@@ -140,11 +132,11 @@ def home():
 
     user_stats = None
     if "user_id" in session:
-        with get_db() as conn:
-            user_stats = conn.execute(
-                "SELECT username, classify_count FROM users WHERE id = ?",
-                (session["user_id"],),
-            ).fetchone()
+        user_stats = query_db(
+            "SELECT username, classify_count FROM users WHERE id = ?",
+            (session["user_id"],),
+            fetch="one",
+        )
 
     return render_template(
         "index.html",
@@ -177,26 +169,25 @@ def save_score():
         username = "匿名玩家"
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    with get_db() as conn:
-        conn.execute(
-            "INSERT INTO scores (user_id, username, score, played_at) VALUES (?, ?, ?, ?)",
-            (user_id, username, score, now),
-        )
-        conn.commit()
+    query_db(
+        "INSERT INTO scores (user_id, username, score, played_at) VALUES (?, ?, ?, ?)",
+        (user_id, username, score, now),
+    )
 
     return jsonify({"ok": True, "username": username, "score": score})
 
 
-# ===== 3. 排行榜 =====
+# ===== 3. 全站共用排行榜（所有人都看得到彼此） =====
 @app.route("/leaderboard")
 def leaderboard():
-    with get_db() as conn:
-        top_scores = conn.execute(
-            "SELECT username, score, played_at FROM scores ORDER BY score DESC, played_at ASC LIMIT 15"
-        ).fetchall()
-        top_classifiers = conn.execute(
-            "SELECT username, classify_count FROM users WHERE classify_count > 0 ORDER BY classify_count DESC LIMIT 10"
-        ).fetchall()
+    top_scores = query_db(
+        "SELECT username, score, played_at FROM scores ORDER BY score DESC, played_at ASC LIMIT 15",
+        fetch="all",
+    )
+    top_classifiers = query_db(
+        "SELECT username, classify_count FROM users WHERE classify_count > 0 ORDER BY classify_count DESC LIMIT 10",
+        fetch="all",
+    )
     return render_template(
         "leaderboard.html",
         top_scores=top_scores,
@@ -204,7 +195,7 @@ def leaderboard():
     )
 
 
-# ===== 4. 會員系統（註冊 / 登入 / 登出） =====
+# ===== 4. 會員系統（註冊 / 登入 / 登出 / 登入紀錄） =====
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
@@ -212,22 +203,22 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
 
-        with get_db() as conn:
-            user = conn.execute(
-                "SELECT * FROM users WHERE username = ?", (username,)
-            ).fetchone()
+        user = query_db(
+            "SELECT * FROM users WHERE username = ?",
+            (username,),
+            fetch="one",
+        )
 
         if user and check_password_hash(user["password_hash"], password):
-            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            with get_db() as conn:
-                conn.execute(
-                    "INSERT INTO login_logs (user_id, username, login_time) VALUES (?, ?, ?)",
-                    (user["id"], user["username"], now),
-                )
-                conn.commit()
             session.permanent = True
             session["user_id"] = user["id"]
             session["username"] = user["username"]
+
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            query_db(
+                "INSERT INTO login_logs (user_id, username, login_time) VALUES (?, ?, ?)",
+                (user["id"], user["username"], now),
+            )
             return redirect(url_for("home"))
         error = "帳號或密碼錯誤"
 
@@ -244,21 +235,43 @@ def register():
         if len(username) < 2 or len(password) < 4:
             error = "帳號至少 2 個字，密碼至少 4 碼"
         else:
-            try:
-                now = datetime.now().strftime("%Y-%m-%d %H:%M")
-                with get_db() as conn:
-                    cur = conn.execute(
-                        "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
-                        (username, generate_password_hash(password), now),
-                    )
-                    conn.commit()
-                    session["user_id"] = cur.lastrowid
-                    session["username"] = username
-                return redirect(url_for("home"))
-            except sqlite3.IntegrityError:
+            existing = query_db(
+                "SELECT id FROM users WHERE username = ?",
+                (username,),
+                fetch="one",
+            )
+            if existing:
                 error = "這個帳號已經被註冊過了"
+            else:
+                now = datetime.now().strftime("%Y-%m-%d %H:%M")
+                query_db(
+                    "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
+                    (username, generate_password_hash(password), now),
+                )
+                new_user = query_db(
+                    "SELECT id, username FROM users WHERE username = ?",
+                    (username,),
+                    fetch="one",
+                )
+                session.permanent = True
+                session["user_id"] = new_user["id"]
+                session["username"] = new_user["username"]
+                return redirect(url_for("home"))
 
     return render_template("auth.html", mode="register", error=error)
+
+
+@app.route("/history")
+def history():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    logs = query_db(
+        "SELECT login_time FROM login_logs WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+        (session["user_id"],),
+        fetch="all",
+    )
+    return render_template("history.html", logs=logs)
 
 
 @app.route("/logout")
@@ -275,7 +288,6 @@ def truck():
 
 @app.route("/api/trucks")
 def api_trucks():
-
     points = [
         {
             "name": "暨南大學 - 學生宿舍區（示意）",
@@ -328,16 +340,6 @@ def api_trucks():
     ]
     return jsonify({"updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "points": points})
 
-@app.route("/history")
-def history():
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
-    with get_db() as conn:
-        logs = conn.execute(
-            "SELECT login_time FROM login_logs WHERE user_id = ? ORDER BY id DESC LIMIT 20",
-            (session["user_id"],),
-        ).fetchall()
-    return render_template("history.html", logs=logs)
 if __name__ == "__main__":
     app.run(debug=True)
