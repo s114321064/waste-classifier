@@ -39,44 +39,60 @@ output_details = interpreter.get_output_details()
 
 # ===== 資料庫初始化 =====
 def get_db():
+    if USE_POSTGRES:
+        # Render 提供的網址有時是 postgres://，psycopg2 需要 postgresql://
+        url = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+        return psycopg2.connect(url, cursor_factory=RealDictCursor)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def init_db():
+def query_db(sql, params=(), fetch=None):
+    """統一處理 SQLite(?) 與 PostgreSQL(%s) 的查詢輔助函式"""
+    if USE_POSTGRES:
+        sql = sql.replace("?", "%s")
     with get_db() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                classify_count INTEGER DEFAULT 0,
-                created_at TEXT NOT NULL
-            )
-        """)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS scores (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                username TEXT NOT NULL,
-                score INTEGER NOT NULL,
-                played_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id)
-            )
-        """)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS login_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                username TEXT NOT NULL,
-                login_time TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id)
-            )
-        """)
-        
+        cur = conn.cursor()
+        cur.execute(sql, params)
+        if fetch == "one":
+            result = cur.fetchone()
+        elif fetch == "all":
+            result = cur.fetchall()
+        else:
+            result = None
         conn.commit()
+        return result
 
+
+def init_db():
+    id_type = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    query_db(f"""
+        CREATE TABLE IF NOT EXISTS users (
+            id {id_type},
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            classify_count INTEGER DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+    """)
+    query_db(f"""
+        CREATE TABLE IF NOT EXISTS scores (
+            id {id_type},
+            user_id INTEGER,
+            username TEXT NOT NULL,
+            score INTEGER NOT NULL,
+            played_at TEXT NOT NULL
+        )
+    """)
+    query_db(f"""
+        CREATE TABLE IF NOT EXISTS login_logs (
+            id {id_type},
+            user_id INTEGER NOT NULL,
+            username TEXT NOT NULL,
+            login_time TEXT NOT NULL
+        )
+    """)
 
 init_db()
 
