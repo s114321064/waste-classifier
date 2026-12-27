@@ -22,7 +22,7 @@
     {% endfor %}
 </table>
 
-<h2>AI 辨識達人榜</h2>
+<h2>辨識次數榜</h2>
 <table style="width:100%; border-collapse:collapse;">
     <tr style="background:#e6fffa;">
         <th style="padding:8px;">名次</th>
@@ -36,7 +36,7 @@
         <td style="padding:8px; font-weight:bold;">{{ row.classify_count }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="3" style="padding:15px;">登入會員後使用 AI 辨識即可上榜！</td></tr>
+    <tr><td colspan="3" style="padding:15px;">登入會員後使用辨識即可上榜！</td></tr>
     {% endfor %}
 </table>
 {% endblock %}
