@@ -180,6 +180,7 @@ def login():
             ).fetchone()
 
         if user and check_password_hash(user["password_hash"], password):
+            session.permanent = True
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             return redirect(url_for("home"))
