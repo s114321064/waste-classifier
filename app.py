@@ -299,6 +299,16 @@ def api_trucks():
     ]
     return jsonify({"updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "points": points})
 
+@app.route("/history")
+def history():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
 
+    with get_db() as conn:
+        logs = conn.execute(
+            "SELECT login_time FROM login_logs WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+            (session["user_id"],),
+        ).fetchall()
+    return render_template("history.html", logs=logs)
 if __name__ == "__main__":
     app.run(debug=True)
