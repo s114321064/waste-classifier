@@ -2,12 +2,18 @@ import os
 import io
 import base64
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 import tensorflow as tf
 from PIL import Image
 import numpy as np
+
+# 台灣時區 (UTC+8)
+TW_TZ = timezone(timedelta(hours=8))
+
+def now_tw(fmt="%Y-%m-%d %H:%M:%S"):
+    return datetime.now(TW_TZ).strftime(fmt)
 
 # 判斷是否使用 PostgreSQL（Render 環境會自動有 DATABASE_URL）
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -168,7 +174,7 @@ def save_score():
     if not username:
         username = "匿名玩家"
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now = now_tw("%Y-%m-%d %H:%M")
     query_db(
         "INSERT INTO scores (user_id, username, score, played_at) VALUES (?, ?, ?, ?)",
         (user_id, username, score, now),
@@ -214,7 +220,7 @@ def login():
             session["user_id"] = user["id"]
             session["username"] = user["username"]
 
-            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            now = now_tw("%Y-%m-%d %H:%M:%S")
             query_db(
                 "INSERT INTO login_logs (user_id, username, login_time) VALUES (?, ?, ?)",
                 (user["id"], user["username"], now),
@@ -243,7 +249,7 @@ def register():
             if existing:
                 error = "這個帳號已經被註冊過了"
             else:
-                now = datetime.now().strftime("%Y-%m-%d %H:%M")
+                now = now_tw("%Y-%m-%d %H:%M")
                 query_db(
                     "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
                     (username, generate_password_hash(password), now),
@@ -338,7 +344,7 @@ def api_trucks():
             "status": "沿線清運",
         },
     ]
-    return jsonify({"updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "points": points})
+    return jsonify({"updated_at": now_tw("%Y-%m-%d %H:%M:%S"), "points": points})
 
 
 if __name__ == "__main__":
