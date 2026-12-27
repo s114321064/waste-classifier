@@ -10,6 +10,9 @@ from PIL import Image
 import numpy as np
 
 app = Flask(__name__)
+from datetime import timedelta  # 記得加在檔案最上面的 import 區
+
+app.permanent_session_lifetime = timedelta(days=7)  # 登入狀態保留 7 天
 app.secret_key = os.environ.get("SECRET_KEY", "ncnu-waste-secret-key-2026")
 
 DB_PATH = "waste_app.db"
