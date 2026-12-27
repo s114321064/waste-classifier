@@ -9,3 +9,4 @@ gunicorn
 tensorflow-cpu
 pillow
 numpy
+psycopg2-binary
