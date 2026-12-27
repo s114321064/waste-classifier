@@ -8,6 +8,15 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import tensorflow as tf
 from PIL import Image
 import numpy as np
+import os
+import sqlite3
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+USE_POSTGRES = bool(DATABASE_URL)
+
+if USE_POSTGRES:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
 
 app = Flask(__name__)
 from datetime import timedelta  
