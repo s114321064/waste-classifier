@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import tensorflow as tf
 from PIL import Image
 import numpy as np
+from google import genai
 
 # 台灣時區 (UTC+8)
 TW_TZ = timezone(timedelta(hours=8))
@@ -23,12 +24,68 @@ if USE_POSTGRES:
     import psycopg2
     from psycopg2.extras import RealDictCursor
 
+# 初始化 Gemini（讀取環境變數 GEMINI_API_KEY）
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "ncnu-waste-secret-key-2026")
 app.permanent_session_lifetime = timedelta(days=7)  # 記住登入狀態 7 天
 
 DB_PATH = "waste_app.db"
 CLASS_NAMES = ["PET", "carton", "glass"]
+
+# 共用的暨南大學 & 埔里垃圾車點位資料
+TRUCK_POINTS = [
+    {
+        "name": "暨南大學 - 學生宿舍區（示意）",
+        "area": "暨南大學",
+        "lat": 23.9532,
+        "lng": 120.9275,
+        "time": "請依校內總務處公告時段",
+        "status": "定點清運 / 資源回收",
+    },
+    {
+        "name": "暨南大學 - 學生活動中心周邊（示意）",
+        "area": "暨南大學",
+        "lat": 23.9516,
+        "lng": 120.9301,
+        "time": "請依校內總務處公告時段",
+        "status": "定點清運 / 資源回收",
+    },
+    {
+        "name": "暨南大學 - 科技學院周邊（示意）",
+        "area": "暨南大學",
+        "lat": 23.9498,
+        "lng": 120.9332,
+        "time": "請依校內總務處公告時段",
+        "status": "定點清運 / 資源回收",
+    },
+    {
+        "name": "埔里鎮 - 桃米里 / 台21線沿線（示意）",
+        "area": "埔里鎮",
+        "lat": 23.9455,
+        "lng": 120.9395,
+        "time": "週一、二、四、五、六 傍晚（依公所路線為準）",
+        "status": "沿線清運",
+    },
+    {
+        "name": "埔里鎮 - 埔里轉運站 / 中正路周邊（示意）",
+        "area": "埔里鎮",
+        "lat": 23.9658,
+        "lng": 120.9675,
+        "time": "週一、二、四、五、六 晚間（依公所路線為準）",
+        "status": "沿線清運",
+    },
+    {
+        "name": "埔里鎮 - 地理中心碑周邊（示意）",
+        "area": "埔里鎮",
+        "lat": 23.9735,
+        "lng": 120.9788,
+        "time": "週一、二、四、五、六 晚間（依公所路線為準）",
+        "status": "沿線清運",
+    },
+]
 
 # ===== 載入 TFLite 模型 =====
 interpreter = tf.lite.Interpreter(model_path="model.tflite")
@@ -287,7 +344,7 @@ def logout():
     return redirect(url_for("home"))
 
 
-# ===== 5. 暨南大學 & 埔里垃圾車動態 =====
+# ===== 5. 暨南大學 & 埔里垃圾車動態 + Gemini 查詢 =====
 @app.route("/truck")
 def truck():
     return render_template("truck.html")
@@ -295,57 +352,41 @@ def truck():
 
 @app.route("/api/trucks")
 def api_trucks():
-    points = [
-        {
-            "name": "暨南大學 - 學生宿舍區（示意）",
-            "area": "暨南大學",
-            "lat": 23.9532,
-            "lng": 120.9275,
-            "time": "請依校內總務處公告時段",
-            "status": "定點清運 / 資源回收",
-        },
-        {
-            "name": "暨南大學 - 學生活動中心周邊（示意）",
-            "area": "暨南大學",
-            "lat": 23.9516,
-            "lng": 120.9301,
-            "time": "請依校內總務處公告時段",
-            "status": "定點清運 / 資源回收",
-        },
-        {
-            "name": "暨南大學 - 科技學院周邊（示意）",
-            "area": "暨南大學",
-            "lat": 23.9498,
-            "lng": 120.9332,
-            "time": "請依校內總務處公告時段",
-            "status": "定點清運 / 資源回收",
-        },
-        {
-            "name": "埔里鎮 - 桃米里 / 台21線沿線（示意）",
-            "area": "埔里鎮",
-            "lat": 23.9455,
-            "lng": 120.9395,
-            "time": "週一、二、四、五、六 傍晚（依公所路線為準）",
-            "status": "沿線清運",
-        },
-        {
-            "name": "埔里鎮 - 埔里轉運站 / 中正路周邊（示意）",
-            "area": "埔里鎮",
-            "lat": 23.9658,
-            "lng": 120.9675,
-            "time": "週一、二、四、五、六 晚間（依公所路線為準）",
-            "status": "沿線清運",
-        },
-        {
-            "name": "埔里鎮 - 地理中心碑周邊（示意）",
-            "area": "埔里鎮",
-            "lat": 23.9735,
-            "lng": 120.9788,
-            "time": "週一、二、四、五、六 晚間（依公所路線為準）",
-            "status": "沿線清運",
-        },
-    ]
-    return jsonify({"updated_at": now_tw("%Y-%m-%d %H:%M:%S"), "points": points})
+    return jsonify({"updated_at": now_tw("%Y-%m-%d %H:%M:%S"), "points": TRUCK_POINTS})
+
+
+@app.route("/api/truck_chat", methods=["POST"])
+def truck_chat():
+    if not gemini_client:
+        return jsonify({"reply": "尚未設定 GEMINI_API_KEY，請先在 Render 環境變數中設定。"}), 500
+
+    data = request.get_json(silent=True) or {}
+    user_msg = (data.get("message") or "").strip()[:100]
+    if not user_msg:
+        return jsonify({"reply": "請輸入你想查詢的問題！"}), 400
+
+    current_time = now_tw("%Y-%m-%d %H:%M (%A)")
+    prompt = f"""
+你是「暨南大學與埔里垃圾車小幫手」，請使用繁體中文、簡短親切地回答使用者的問題。
+現在的台灣時間是：{current_time}
+
+以下是目前系統中已知的清運點位資料：
+{TRUCK_POINTS}
+
+規則：
+1. 只能根據上述資料回答，如果使用者問到資料中沒有的細節或即時 GPS 位置，請誠實提醒他「目前僅提供示意點位與公告時段，實際位置請以校內總務處或公所公告為準」。
+2. 回答控制在 3 句話以內，重點清楚。
+
+使用者的問題：{user_msg}
+"""
+    try:
+        response = gemini_client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+        )
+        return jsonify({"reply": response.text})
+    except Exception as e:
+        return jsonify({"reply": f"Gemini 查詢發生錯誤：{e}"}), 500
 
 
 if __name__ == "__main__":
