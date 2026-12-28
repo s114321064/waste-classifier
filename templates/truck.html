@@ -6,6 +6,40 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
     #map { height: 380px; width: 100%; border-radius: 12px; margin: 15px 0; }
+    .chat-box {
+        margin-top: 20px;
+        padding: 16px;
+        background: #f7fafc;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        text-align: left;
+    }
+    .chat-box h3 { margin: 0 0 10px 0; color: #234e52; font-size: 18px; }
+    .chat-input-row { display: flex; gap: 8px; }
+    .chat-input-row input {
+        flex: 1;
+        padding: 10px 12px;
+        border: 1px solid #cbd5e0;
+        border-radius: 8px;
+        font-size: 15px;
+    }
+    .chat-input-row button {
+        background: #319795;
+        color: white;
+        border: none;
+        padding: 10px 18px;
+        border-radius: 8px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+    .chat-input-row button:hover { background: #2c7a7b; }
+    #chatReply {
+        margin-top: 12px;
+        color: #2d3748;
+        font-size: 15px;
+        line-height: 1.5;
+        min-height: 20px;
+    }
 </style>
 {% endblock %}
 
@@ -16,6 +50,16 @@
 </p>
 <div id="map"></div>
 <p id="updatedAt" style="font-size:13px; color:#718096;"></p>
+
+<div class="chat-box">
+    <h3>🤖 問問垃圾車小幫手（Gemini）</h3>
+    <div class="chat-input-row">
+        <input id="chatInput" type="text" placeholder="例如：今天星期幾？桃米里有垃圾車嗎？" maxlength="100"
+               onkeydown="if(event.key==='Enter') askGemini()">
+        <button onclick="askGemini()">查詢</button>
+    </div>
+    <p id="chatReply"></p>
+</div>
 
 <script>
     // 地圖中心預設在暨南大學附近
@@ -34,5 +78,25 @@
                     .bindPopup(`<b>${p.name}</b><br>狀態：${p.status}<br>時間：${p.time}`);
             });
         });
+
+    async function askGemini() {
+        const input = document.getElementById("chatInput");
+        const replyEl = document.getElementById("chatReply");
+        const msg = input.value.trim();
+        if (!msg) return;
+
+        replyEl.textContent = "查詢中...";
+        try {
+            const res = await fetch("/api/truck_chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: msg })
+            });
+            const data = await res.json();
+            replyEl.textContent = data.reply;
+        } catch (err) {
+            replyEl.textContent = "連線失敗，請稍後再試。";
+        }
+    }
 </script>
 {% endblock %}
